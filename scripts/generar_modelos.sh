@@ -12,4 +12,9 @@ for f in arte/modelos/[a-z]*.sculta; do
   "$S" eval --scene --out "juego/modelos/$n.glb" "${extra[@]}" "$tmp/$n.sculta" > "$tmp/$n.log" 2>&1 || { echo "FALLO $n"; head -c 700 "$tmp/$n.log"; echo; fallos=1; }
 done
 du -ch juego/modelos/*.glb | tail -1
-exit $fallos
+[ $fallos = 0 ] || exit 1
+. scripts/entorno.sh
+"$GODOT" --headless --path juego --import > /dev/null 2>&1
+"$GODOT" --headless --path juego -s ../scripts/hornear.gd
+"$GODOT" --headless --path juego --import > /dev/null 2>&1
+du -sh juego/horneado

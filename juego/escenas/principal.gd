@@ -49,22 +49,21 @@ func _notification(que: int) -> void:
 			_menu()
 
 
+## El menú aparece y responde al instante; la isla se monta en los fotogramas siguientes.
+func _poner_fondo_luego() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _mesa == null:
+		_poner_fondo()
+
+
 func _poner_fondo() -> void:
 	if _fondo:
 		return
-	var p := Partida.new()
-	p.nueva(["", ""], [0, 0], {"semilla": 21, "forma": 0})
-	# Una isla ya habitada, para que el menú tenga vida.
-	var azar := RandomNumberGenerator.new()
-	azar.seed = 4
-	for i in 150:
-		if p.fase == Partida.FIN:
-			break
-		p.aplicar(Cerebro.decidir(p, p.pendientes()[0], 1, azar))
 	_fondo = Isla.new()
 	add_child(_fondo)
 	move_child(_fondo, 0)
-	_fondo.montar(p.vista(0))
+	_fondo.montar(FileAccess.open("res://horneado/menu.bin", FileAccess.READ).get_var())
 	_fondo._dist *= 0.80
 	_fondo._incl = 0.62
 	_fondo._foco += Vector3(-2.4, 0, 0)
@@ -103,7 +102,7 @@ func _cambiar(pantalla: String, contenido: Control, ancho := 520) -> void:
 
 func _menu() -> void:
 	Sesion.buscar(false)
-	_poner_fondo()
+	_poner_fondo_luego()
 	var titulo := Estilo.texto("Sal y Obsidiana", 58, Estilo.PAPEL, 900)
 	var nombre := LineEdit.new()
 	nombre.text = Ajustes.nombre
@@ -242,21 +241,34 @@ func _pintar_red() -> void:
 
 func _ajustes() -> void:
 	var v := Ventana.new("Ajustes", 460)
-	for x: Array in [["Música", "musica", ["no", "sí"]], ["Sonidos", "efectos", ["no", "sí"]], ["Sombras", "calidad", ["no", "sí"]]]:
+	for x: Array in [["Música", "musica", ["no", "sí"]], ["Sonidos", "efectos", ["no", "sí"]]]:
 		var b := Estilo.boton("", func() -> void: pass, Estilo.MAR2)
 		var pon := func() -> void: b.text = "%s: %s" % [x[0], x[2][int(Ajustes.get(x[1]))]]
 		b.pressed.connect(func() -> void:
 			var act: Variant = Ajustes.get(x[1])
-			Ajustes.set(x[1], 1 - act if act is int else not act)
+			Ajustes.set(x[1], not act)
 			Ajustes.guardar()
 			Sonido.actualizar()
-			if x[1] == "calidad" and _fondo:
-				_fondo.queue_free()
-				_fondo = null
-				_poner_fondo()
 			pon.call())
 		pon.call()
 		v.cuerpo.add_child(b)
+	var img := Estilo.boton("", func() -> void: pass, Estilo.MAR2)
+	var pinta := func() -> void: img.text = "Imagen: %s" % ("automática" if Ajustes.calidad_auto else ["ligera", "media", "completa"][Ajustes.calidad])
+	img.pressed.connect(func() -> void:
+		# Automática → ligera → media → completa → automática
+		if Ajustes.calidad_auto:
+			Ajustes.calidad_auto = false
+			Ajustes.calidad = 0
+		elif Ajustes.calidad < 2:
+			Ajustes.calidad += 1
+		else:
+			Ajustes.calidad_auto = true
+		Ajustes.guardar()
+		if _fondo:
+			_fondo.aplicar_calidad()
+		pinta.call())
+	pinta.call()
+	v.cuerpo.add_child(img)
 	v.cuerpo.add_child(Estilo.texto("Versión %s" % ProjectSettings.get_setting("application/config/version"), 18, Estilo.TENUE))
 	v.botones([Estilo.boton("Listo", v.cerrar, Estilo.CORAL)])
 	_raiz.add_child(v)

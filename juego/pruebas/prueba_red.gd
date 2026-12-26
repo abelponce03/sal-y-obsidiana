@@ -54,6 +54,7 @@ func prueba_partida_en_red() -> void:
 	igual(B.unirse("127.0.0.1"), "", "se conecta")
 	cierto(await _hasta(func() -> bool: return A.asientos.size() == 2 and B.yo == 1), "el invitado tiene sitio")
 	igual(A.asientos[1].nombre.length(), 12, "nombre recortado")
+	igual(A._nombre_libre("Ana"), "Ana 2", "dos con el mismo nombre se distinguen")
 	A.agregar_ia(1)
 	igual(A.empezar(), "", "empieza")
 	cierto(await _hasta(func() -> bool: return B.en_partida), "al invitado le llega el comienzo")
@@ -81,7 +82,15 @@ func prueba_partida_en_red() -> void:
 		if j != 1:
 			igual(B.ultima_vista.jugadores[j].rec, [0, 0, 0, 0, 0], "el invitado nunca ve la mano de %d" % j)
 
-	# Se cae, la IA juega por él y vuelve a su sitio.
+	# Se corta la wifi: el invitado vuelve solo, sin salir de la partida.
+	var avisos := []
+	B.conexion_cambiada.connect(func(bien: bool) -> void: avisos.append(bien))
+	A.multiplayer.multiplayer_peer.disconnect_peer(A.asientos[1].par)
+	cierto(await _hasta(func() -> bool: return avisos == [false, true], 12), "se reconecta solo: %s" % [avisos])
+	cierto(B.en_partida and B.yo == 1 and not A.asientos[1].ausente, "en su sitio")
+	igual(B.ultima_vista.jugadores[0].rec, [0, 0, 0, 0, 0], "y sigue sin ver manos ajenas")
+
+	# Sale por su cuenta, la IA juega por él y vuelve a su sitio.
 	B.cerrar()
 	cierto(await _hasta(func() -> bool: return A.asientos[1].ausente), "se nota la ausencia")
 	igual(B.unirse("127.0.0.1"), "", "vuelve")
@@ -115,3 +124,18 @@ func prueba_no_se_busca_por_datos_moviles() -> void:
 		{"name": "lo", "addresses": ["127.0.0.1"]}, {"name": "ap0", "addresses": ["fe80::1", "10.165.226.63"]}]
 	igual(Sesion.ips_locales(movil), ["10.165.226.63"], "solo la red wifi")
 	igual(Sesion.ips_locales([{"name": "rmnet_data0", "addresses": ["10.1.2.3"]}]), [], "sin wifi, ninguna")
+
+
+func prueba_buscar_no_congela() -> void:
+	# Con la red de verdad: preguntar a direcciones vacías bloqueaba la app varios segundos.
+	var s: Node = _lado("C")
+	s.buscar(true)
+	var peor := 0
+	var fin := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < fin:
+		var t := Time.get_ticks_msec()
+		await process_frame
+		peor = maxi(peor, Time.get_ticks_msec() - t)
+	cierto(peor < 200, "el peor fotograma mientras busca tarda %d ms" % peor)
+	s.get_parent().queue_free()
+	await process_frame

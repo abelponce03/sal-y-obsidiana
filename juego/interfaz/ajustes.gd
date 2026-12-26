@@ -7,7 +7,8 @@ var nombre := "Navegante"
 var id := ""
 var musica := true
 var efectos := true
-var calidad := 1        # 0 ligera, 1 completa
+var calidad := 2          # ver Isla.aplicar_calidad
+var calidad_auto := true  # se ajusta sola a lo que aguante el dispositivo
 var _c := ConfigFile.new()
 
 
@@ -17,7 +18,8 @@ func _ready() -> void:
 	id = _c.get_value("yo", "id", "")
 	musica = _c.get_value("sonido", "musica", true)
 	efectos = _c.get_value("sonido", "efectos", true)
-	calidad = _c.get_value("imagen", "calidad", 1)
+	calidad = _c.get_value("imagen", "nivel", 2)
+	calidad_auto = _c.get_value("imagen", "auto", true)
 	if id == "":
 		id = Crypto.new().generate_random_bytes(12).hex_encode()
 		guardar()
@@ -28,5 +30,6 @@ func guardar() -> void:
 	_c.set_value("yo", "id", id)
 	_c.set_value("sonido", "musica", musica)
 	_c.set_value("sonido", "efectos", efectos)
-	_c.set_value("imagen", "calidad", calidad)
+	_c.set_value("imagen", "nivel", calidad)
+	_c.set_value("imagen", "auto", calidad_auto)
 	_c.save(RUTA)

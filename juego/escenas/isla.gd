@@ -37,6 +37,9 @@ var _arrastre := 0.0
 var _pellizco := 0.0
 var _angulo := 0.0
 var _t := 0.0
+var _t_medida := -1.5             # se empieza a medir la fluidez cuando la escena ya está quieta
+var _n_medida := 0
+var sol := DirectionalLight3D.new()
 
 
 static func en_isla(v: Vector2, y := SUELO) -> Vector3:
@@ -44,23 +47,22 @@ static func en_isla(v: Vector2, y := SUELO) -> Vector3:
 
 
 func _ready() -> void:
-	var sol := DirectionalLight3D.new()
 	sol.rotation_degrees = Vector3(-52, -38, 0)
 	sol.light_color = Color(1.0, 0.94, 0.82)
-	sol.light_energy = 0.78
-	sol.shadow_enabled = Ajustes.calidad > 0
+	sol.light_energy = 1.05
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 26.0
 	sol.shadow_opacity = 0.62
 	sol.shadow_blur = 0.8
 	add_child(sol)
+	aplicar_calidad()
 	var amb := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.063, 0.196, 0.243)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.70, 0.80, 0.95)
-	e.ambient_light_energy = 0.42
+	e.ambient_light_energy = 0.55
 	amb.environment = e
 	add_child(amb)
 	camara.fov = 42.0
@@ -72,16 +74,16 @@ func _ready() -> void:
 	add_child(_rayo)
 	for k in 2:
 		var d := MeshInstance3D.new()
-		d.mesh = Mallas.dado()
+		d.mesh = Mallas.pieza("dado")
 		d.scale = Vector3.ONE * 0.62
 		d.visible = false
 		add_child(d)
 		_dados.append(d)
 
 
-func _malla(nombre: String, color := Color.WHITE) -> MeshInstance3D:
+func _malla(nombre: String) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	m.mesh = Mallas.pieza(nombre, color)
+	m.mesh = Mallas.pieza(nombre)
 	return m
 
 
@@ -137,31 +139,19 @@ func montar(vista: Dictionary) -> void:
 
 func _ajustar_distancia(tam: Vector2) -> void:
 	var asp := get_viewport().get_visible_rect().size.aspect()
-	_dist = maxf((tam.y + 3.6) * 1.12, (tam.x + 6.2) / asp * 1.46)
+	_dist = maxf((tam.y + 3.6) * 1.22, (tam.x + 6.2) / asp * 1.46)
 	_dist_max = _dist * 1.35
 
 
 func _poner_mar() -> void:
-	const N := 96
-	const MEDIO := 11.0
-	var im := Image.create(N, N, false, Image.FORMAT_R8)
-	for y in N:
-		for x in N:
-			var q := Vector2(x + 0.5, y + 0.5) / N * 2.0 * MEDIO - Vector2(MEDIO, MEDIO) + Vector2(_medio.x, _medio.z)
-			var d := INF
-			for c in p.tablero.pos_loseta:
-				var r := (q - c).abs()
-				# Distancia aproximada a un hexágono de punta hacia arriba.
-				d = minf(d, maxf(r.x, r.x * 0.5 + r.y * 0.8660254) - 0.8660254)
-			im.set_pixel(x, y, Color(clampf(d / 3.0, 0, 1), 0, 0))
 	var mar := MeshInstance3D.new()
 	var plano := PlaneMesh.new()
 	plano.size = Vector2(60, 60)
 	mar.mesh = plano
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://escenas/agua.gdshader")
-	m.set_shader_parameter("costa", ImageTexture.create_from_image(im))
-	m.set_shader_parameter("medio", MEDIO)
+	m.set_shader_parameter("costa", load("res://horneado/costa_%d.png" % p.tablero.forma))
+	m.set_shader_parameter("medio", Mallas.MEDIO_MAR)
 	mar.material_override = m
 	mar.position = _medio + Vector3(0, -0.06, 0)
 	add_child(mar)
@@ -259,7 +249,7 @@ func _poner_construccion(c: int) -> Node3D:
 	if _piezas.has(clave):
 		_piezas[clave].queue_free()
 	var faro: bool = p.nivel[c] == 2
-	var n := _malla("faro" if faro else "aldea", Estilo.JUGADOR[p.dueno[c]])
+	var n := _malla("%s_%d" % ["faro" if faro else "aldea", p.dueno[c]])
 	n.scale = Vector3.ONE * (1.0 if faro else 1.12)
 	n.position = en_isla(p.tablero.cruces[c], SUELO - 0.03)
 	var hacia := _medio - n.position
@@ -272,7 +262,7 @@ func _poner_construccion(c: int) -> Node3D:
 func _poner_sendero(e: int) -> Node3D:
 	var a := p.tablero.cruces[p.tablero.bordes[e][0]]
 	var b := p.tablero.cruces[p.tablero.bordes[e][1]]
-	var n := _malla("sendero", Estilo.JUGADOR[p.senderos[e]])
+	var n := _malla("sendero_%d" % p.senderos[e])
 	n.scale = Vector3(1.0, 1.25, 1.25)
 	n.position = en_isla((a + b) / 2.0, SUELO - 0.01)
 	n.rotation.y = -(b - a).angle()
@@ -285,7 +275,7 @@ func _poner_nube() -> void:
 	if _nube == null:
 		_nube = Node3D.new()
 		var m := MeshInstance3D.new()
-		m.mesh = Mallas.nube()
+		m.mesh = Mallas.pieza("nube")
 		m.name = "cuerpo"
 		_nube.add_child(m)
 		var lluvia := CPUParticles3D.new()
@@ -460,6 +450,29 @@ func _medir_pellizco() -> void:
 	_angulo = (v[1] - v[0]).angle()
 
 
+## 2: sombras; 1: sin sombras; 0: además, el 3D a menor resolución (la interfaz sigue nítida).
+func aplicar_calidad() -> void:
+	sol.shadow_enabled = Ajustes.calidad == 2
+	get_viewport().scaling_3d_scale = 0.7 if Ajustes.calidad == 0 else 1.0
+
+
+## Si este dispositivo no llega a unos 50 fotogramas por segundo, baja un escalón y lo recuerda.
+func _medir_fluidez(dt: float) -> void:
+	if not Ajustes.calidad_auto or Ajustes.calidad == 0 or dt > 0.25:
+		return
+	_t_medida += dt
+	if _t_medida <= 0.0:
+		return
+	_n_medida += 1
+	if _t_medida >= 2.0:
+		if _n_medida / _t_medida < 48.0:
+			Ajustes.calidad -= 1
+			Ajustes.guardar()
+			aplicar_calidad()
+		_t_medida = -0.5
+		_n_medida = 0
+
+
 func recentrar() -> void:
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(self, "_foco", _medio, 0.6)
@@ -469,6 +482,7 @@ func recentrar() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_medir_fluidez(dt)
 	var dir := Vector3(0, sin(_incl), cos(_incl)).rotated(Vector3.UP, _giro)
 	var sac := Vector3.ZERO
 	if _temblor > 0.0:

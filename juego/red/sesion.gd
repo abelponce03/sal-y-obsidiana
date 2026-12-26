@@ -11,6 +11,7 @@ signal sucesos_recibidos(sucesos: Array, vista: Dictionary)
 signal orden_rechazada(motivo: String)
 signal sesion_cerrada(motivo: String)
 signal anfitriones_cambiados
+signal conexion_cambiada(conectado: bool)
 
 const PUERTO := 24690          # partida (ENet) y, en UDP aparte, PUERTO + 1 para encontrarse
 const PROTOCOLO := 1
@@ -32,24 +33,33 @@ var ritmo := 1.0                # las pruebas lo ponen a 0 para no esperar
 var _azar := RandomNumberGenerator.new()
 var _espera_ia := 0.0
 var _oido: PacketPeerUDP        # anfitrión: responde a quien busca
-var _sonda: PacketPeerUDP       # invitado: busca
-var _t_sonda := 0.0
-var _por_sondear: Array = []
+var _buscador: Buscador         # invitado: busca
+var _jubilados: Array = []      # buscadores parados cuyo hilo aún no ha terminado
 var _uniendo := false
+var _ip := ""                   # invitado: a quién volver si se corta
+var reconectando := false
+var _t_intento := 0.0
+var _fin_reintentos := 0
+
+const SEG_REINTENTOS := 120
 
 
 func _ready() -> void:
 	_azar.randomize()
 	multiplayer.peer_disconnected.connect(_par_fuera)
 	multiplayer.connected_to_server.connect(_conectado)
-	multiplayer.connection_failed.connect(func() -> void: cerrar("No se pudo entrar en la partida"))
-	multiplayer.server_disconnected.connect(func() -> void: cerrar("Se perdió la conexión con quien creó la partida"))
+	multiplayer.peer_connected.connect(_dar_paciencia)
+	multiplayer.connection_failed.connect(func() -> void:
+		if not reconectando:
+			cerrar.call_deferred("No se pudo entrar en la partida"))
+	multiplayer.server_disconnected.connect(_corte)
 
 
 func _process(dt: float) -> void:
 	_atender_busquedas()
-	if _sonda:
-		_buscar(dt)
+	_recoger_hallados()
+	if reconectando:
+		_reintentar(dt)
 	if anfitrion and en_partida:
 		_mover_ia(dt)
 
@@ -75,10 +85,12 @@ func crear_sala(en_red := true) -> String:
 
 func unirse(ip: String) -> String:
 	cerrar()
+	buscar(false)
 	var par := ENetMultiplayerPeer.new()
 	if not ip.is_valid_ip_address() or par.create_client(ip, PUERTO) != OK:
 		return "Esa dirección no es válida"
 	multiplayer.multiplayer_peer = par
+	_ip = ip
 	_uniendo = true
 	# Si nadie responde, ENet tarda mucho en rendirse.
 	get_tree().create_timer(8.0).timeout.connect(func() -> void:
@@ -156,8 +168,9 @@ func borrar_guardada() -> void:
 
 
 func cerrar(motivo := "") -> void:
-	var habia := yo >= 0 or _uniendo
+	var habia := yo >= 0 or _uniendo or reconectando
 	_uniendo = false
+	reconectando = false
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -194,6 +207,39 @@ func _sala(lista: Array, op: Dictionary, mi_asiento: int) -> void:
 
 # ------------------------------------------------------------------ entrar y salir
 
+## Una wifi doméstica pierde paquetes a rachas: se tarda más en dar a alguien por perdido.
+func _dar_paciencia(par: int) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet and enet.get_peer(par):
+		enet.get_peer(par).set_timeout(64, 12000, 40000)
+
+
+## El invitado ha perdido al anfitrión. En plena partida no se sale: se insiste hasta volver a su sitio.
+func _corte() -> void:
+	if not en_partida:
+		cerrar.call_deferred("Se perdió la conexión con quien creó la partida")
+	elif not reconectando:
+		reconectando = true
+		_t_intento = 0.0
+		_fin_reintentos = Time.get_ticks_msec() + SEG_REINTENTOS * 1000
+		conexion_cambiada.emit(false)
+
+
+func _reintentar(dt: float) -> void:
+	_t_intento -= dt
+	if _t_intento > 0.0:
+		return
+	if Time.get_ticks_msec() > _fin_reintentos:
+		cerrar("No se pudo recuperar la conexión. Puedes volver a entrar desde «Unirse».")
+		return
+	_t_intento = 5.0
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	var par := ENetMultiplayerPeer.new()
+	if par.create_client(_ip, PUERTO) == OK:
+		multiplayer.multiplayer_peer = par
+
+
 func _conectado() -> void:
 	_presentarse.rpc_id(1, PROTOCOLO, Ajustes.id, Ajustes.nombre)
 
@@ -222,14 +268,26 @@ func _presentarse(protocolo: int, id: String, nombre: String) -> void:
 	elif asientos.size() >= MAX_ASIENTOS:
 		_echar(par, "La mesa está completa")
 	else:
-		var limpio := nombre.strip_edges().left(12)
-		asientos.append({"nombre": limpio if limpio != "" else "Navegante", "ia": -1, "id": id.left(64), "par": par, "ausente": false})
+		asientos.append({"nombre": _nombre_libre(nombre), "ia": -1, "id": id.left(64), "par": par, "ausente": false})
 		_difundir_sala()
+
+
+func _nombre_libre(nombre: String) -> String:
+	var limpio := nombre.strip_edges().left(12)
+	if limpio == "":
+		limpio = "Navegante"
+	var res := limpio
+	var n := 2
+	while asientos.any(func(a: Dictionary) -> bool: return a.nombre == res):
+		res = "%s %d" % [limpio.left(10), n]
+		n += 1
+	return res
 
 
 func _echar(par: int, motivo: String) -> void:
 	_despedida.rpc_id(par, motivo)
-	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+	# Con margen: cortar enseguida tiraría el aviso antes de que llegue. Lo normal es que se vaya solo.
+	get_tree().create_timer(4.0).timeout.connect(func() -> void:
 		if multiplayer.multiplayer_peer is ENetMultiplayerPeer and par in multiplayer.get_peers():
 			multiplayer.multiplayer_peer.disconnect_peer(par))
 
@@ -271,12 +329,15 @@ func _arrancar() -> void:
 func _empieza(vista: Dictionary) -> void:
 	en_partida = true
 	ultima_vista = vista
+	if reconectando:
+		reconectando = false
+		conexion_cambiada.emit(true)
 	partida_empezada.emit()
 
 
 ## Punto único de entrada de las órdenes de este dispositivo.
 func ordenar(o: Dictionary) -> void:
-	if not en_partida:
+	if not en_partida or reconectando:
 		return
 	if anfitrion:
 		o.j = yo
@@ -401,49 +462,98 @@ func _atender_busquedas() -> void:
 
 
 func buscar(activo: bool) -> void:
+	if _buscador:
+		_buscador.seguir = false
+		_jubilados.append(_buscador)
+		_buscador = null
 	anfitriones = {}
-	_por_sondear = []
-	if _sonda:
-		_sonda.close()
-	_sonda = null
 	if activo:
-		_sonda = PacketPeerUDP.new()
-		_sonda.bind(0)
-		_sonda.set_broadcast_enabled(true)
-		_t_sonda = 0.0
+		_buscador = Buscador.new()
+		_buscador.arrancar(mis_ips)
+
+
+func _recoger_hallados() -> void:
+	for b: Buscador in _jubilados.filter(func(x: Buscador) -> bool: return not x.hilo.is_alive()):
+		b.hilo.wait_to_finish()
+		_jubilados.erase(b)
+	if _buscador == null:
+		return
+	for h: Array in _buscador.recoger():
+		var d: Variant = JSON.parse_string(h[1])
+		if typeof(d) != TYPE_DICTIONARY or d.get("f") != FIRMA:
+			continue
+		var antes: Dictionary = anfitriones.get(h[0], {})
+		var ahora := {"nombre": str(d.get("nombre", "")).left(12), "jugadores": int(d.get("n", 0)), "jugando": bool(d.get("jugando", false))}
+		anfitriones[h[0]] = ahora.merged({"visto": Time.get_ticks_msec()})
+		if antes.is_empty() or antes.nombre != ahora.nombre or antes.jugadores != ahora.jugadores or antes.jugando != ahora.jugando:
+			anfitriones_cambiados.emit()
+	for ip: String in anfitriones.keys():
+		if Time.get_ticks_msec() - anfitriones[ip].visto > 9000:
+			anfitriones.erase(ip)
+			anfitriones_cambiados.emit()
+
+
+func _exit_tree() -> void:
+	buscar(false)
+	for b: Buscador in _jubilados:
+		b.hilo.wait_to_finish()
+	_jubilados = []
 
 
 ## Pregunta uno a uno a los 254 equipos de la red: muchos móviles descartan los avisos generales (broadcast).
-## Va en tandas pequeñas: si se envían todas de golpe, el sistema tira las que no le caben sin avisar.
-func _buscar(dt: float) -> void:
-	_t_sonda -= dt
-	if _t_sonda <= 0.0 and _por_sondear.is_empty():
-		_t_sonda = 2.0
-		_por_sondear = ["127.0.0.1"]
-		for ip: String in mis_ips():
-			var red := ip.left(ip.rfind(".") + 1)
-			_por_sondear.append(red + "255")
-			for n in range(1, 255):
-				_por_sondear.append(red + str(n))
-		for ip: String in anfitriones.keys():
-			if Time.get_ticks_msec() - anfitriones[ip].visto > 9000:
-				anfitriones.erase(ip)
-				anfitriones_cambiados.emit()
-	var pregunta := (FIRMA + "?").to_utf8_buffer()
-	for ip: String in _por_sondear.slice(0, 12):
-		_sonda.set_dest_address(ip, PUERTO + 1)
-		_sonda.put_packet(pregunta)
-	_por_sondear = _por_sondear.slice(12)
-	while _sonda.get_available_packet_count() > 0:
-		var datos := _sonda.get_packet()
-		var ip := _sonda.get_packet_ip()
-		if datos.size() > 300:
-			continue
-		var d: Variant = JSON.parse_string(datos.get_string_from_utf8())
-		if typeof(d) == TYPE_DICTIONARY and d.get("f") == FIRMA:
-			var nuevo := not anfitriones.has(ip)
-			var antes: Dictionary = anfitriones.get(ip, {})
-			var ahora := {"nombre": str(d.get("nombre", "")).left(12), "jugadores": int(d.get("n", 0)), "jugando": bool(d.get("jugando", false))}
-			anfitriones[ip] = ahora.merged({"visto": Time.get_ticks_msec()})
-			if nuevo or antes.jugadores != ahora.jugadores or antes.jugando != ahora.jugando:
-				anfitriones_cambiados.emit()
+## Va en su propio hilo porque enviar a una dirección donde no hay nadie puede quedarse bloqueado segundos,
+## y en el principal congelaría la pantalla y la propia conexión.
+class Buscador:
+	extends RefCounted
+
+	var hilo := Thread.new()
+	var seguir := true
+	var _cerrojo := Mutex.new()
+	var _hallados: Array = []
+
+	func arrancar(direcciones: Callable) -> void:
+		hilo.start(_trabajar.bind(direcciones))
+
+	func recoger() -> Array:
+		_cerrojo.lock()
+		var h := _hallados
+		_hallados = []
+		_cerrojo.unlock()
+		return h
+
+	func _trabajar(direcciones: Callable) -> void:
+		var sonda := PacketPeerUDP.new()
+		sonda.bind(0)
+		sonda.set_broadcast_enabled(true)
+		var pregunta := (FIRMA + "?").to_utf8_buffer()
+		var conocidos := {"127.0.0.1": true}
+		while seguir:
+			var lista: Array = conocidos.keys()
+			var ips: Array = direcciones.call()
+			for ip: String in ips:
+				lista.append(ip.left(ip.rfind(".") + 1) + "255")
+			for ip: String in ips:
+				for n in range(1, 255):
+					lista.append(ip.left(ip.rfind(".") + 1) + str(n))
+			for i in lista.size():
+				if not seguir:
+					break
+				sonda.set_dest_address(lista[i], PUERTO + 1)
+				sonda.put_packet(pregunta)
+				if i % 8 == 7:
+					OS.delay_msec(60)
+					_leer(sonda, conocidos)
+			for k in 10:
+				if seguir:
+					OS.delay_msec(100)
+					_leer(sonda, conocidos)
+		sonda.close()
+
+	func _leer(sonda: PacketPeerUDP, conocidos: Dictionary) -> void:
+		while sonda.get_available_packet_count() > 0:
+			var datos := sonda.get_packet()
+			if datos.size() > 0 and datos.size() <= 300:
+				conocidos[sonda.get_packet_ip()] = true
+				_cerrojo.lock()
+				_hallados.append([sonda.get_packet_ip(), datos.get_string_from_utf8()])
+				_cerrojo.unlock()

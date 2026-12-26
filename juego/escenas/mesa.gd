@@ -51,6 +51,7 @@ func _ready() -> void:
 	Sesion.sucesos_recibidos.connect(_recibir)
 	Sesion.orden_rechazada.connect(_rechazada)
 	Sesion.sala_cambiada.connect(_refrescar)
+	Sesion.conexion_cambiada.connect(_conexion)
 	empezar()
 
 
@@ -71,6 +72,16 @@ func ordenar(o: Dictionary) -> void:
 	_modo = ""
 	isla.limpiar_marcas()
 	Sesion.ordenar(o)
+
+
+func _conexion(bien: bool) -> void:
+	if bien:
+		nota("Conexión recuperada")
+		return
+	var v := Ventana.new("Se cortó la wifi", 520)
+	v.cuerpo.add_child(_centrado("Reconectando… Mientras tanto, la IA juega por ti."))
+	v.botones([Estilo.boton("Salir", func() -> void: salir.emit(), Estilo.MAR2)])
+	_abrir(v, "red")
 
 
 func _rechazada(motivo: String) -> void:
@@ -627,6 +638,11 @@ func _ver_oferta() -> void:
 		_cerrar_ventana("oferta")
 		decir("Esperando a que %s decida" % p.jugadores[p.turno].nombre)
 		return
+	if not mia and not p.puede_pagar(yo, p.oferta.pide):
+		# No hay nada que decidir: se contesta solo, sin interrumpir ni contar a los demás el motivo.
+		decir("%s pide %s, y no tienes" % [p.jugadores[p.turno].nombre, lista_rec(p.oferta.pide)])
+		_no_puedo()
+		return
 	var v := Ventana.new("Tu propuesta" if mia else "%s propone un cambio" % p.jugadores[p.turno].nombre, 460, 0.18)
 	v.cuerpo.add_child(_fila_oferta("Das" if mia else "Recibes", p.oferta.da))
 	v.cuerpo.add_child(_fila_oferta("Recibes" if mia else "Das", p.oferta.pide))
@@ -646,13 +662,15 @@ func _ver_oferta() -> void:
 		decir("Esperando respuestas")
 	else:
 		var si := Estilo.boton("Acepto", func() -> void: ordenar({"t": "responder", "si": true}), Estilo.TURQUESA, "si")
-		si.disabled = not p.puede_pagar(yo, p.oferta.pide)
-		if si.disabled:
-			var l := Estilo.texto("No tienes lo que pide", 20, Estilo.TENUE)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.cuerpo.add_child(l)
 		v.botones([Estilo.boton("No, gracias", func() -> void: ordenar({"t": "responder", "si": false}), Estilo.MAR2, "no"), si])
 	_abrir(v, "oferta")
+
+
+func _no_puedo() -> void:
+	var de: Array = [p.turno, p.ofertas_turno]
+	await isla.esperar(randf_range(0.9, 1.8))
+	if is_inside_tree() and not _ocupada and not p.oferta.is_empty() and de == [p.turno, p.ofertas_turno] and not p.oferta.resp.has(yo):
+		ordenar({"t": "responder", "si": false})
 
 
 func _ver_cartas() -> void:

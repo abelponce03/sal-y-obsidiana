@@ -1,6 +1,7 @@
 extends RefCounted
 ## Funde cada modelo en una sola malla con el color en los vértices: una pieza, un dibujado.
 
+const MEDIO_MAR := 11.0
 static var _cache := {}
 static var _mat: StandardMaterial3D
 
@@ -15,13 +16,44 @@ static func material() -> StandardMaterial3D:
 	return _mat
 
 
-static func pieza(nombre: String, jugador := Color.WHITE) -> ArrayMesh:
-	var clave := nombre + jugador.to_html()
-	if not _cache.has(clave):
-		var escena: Node = (load("res://modelos/%s.glb" % nombre) as PackedScene).instantiate()
-		_cache[clave] = _fundir(escena, jugador)
-		escena.free()
-	return _cache[clave]
+## Malla ya preparada por scripts/hornear.gd. Las piezas de jugador llevan su número: «aldea_2».
+static func pieza(nombre: String) -> ArrayMesh:
+	if not _cache.has(nombre):
+		var m: ArrayMesh = load("res://horneado/%s.res" % nombre)
+		m.surface_set_material(0, material())
+		_cache[nombre] = m
+	return _cache[nombre]
+
+
+## Distancia a tierra alrededor de la isla, para el color del mar y la espuma.
+static func costa(posiciones: Array[Vector2]) -> Image:
+	const N := 128
+	var a := Vector2(INF, INF)
+	var b := -a
+	for v in posiciones:
+		a = a.min(v)
+		b = b.max(v)
+	var im := Image.create(N, N, false, Image.FORMAT_L8)
+	for y in N:
+		for x in N:
+			var q := Vector2(x + 0.5, y + 0.5) / N * 2.0 * MEDIO_MAR - Vector2(MEDIO_MAR, MEDIO_MAR) + (a + b) / 2.0
+			var d := INF
+			for c in posiciones:
+				var r := (q - c).abs()
+				# Distancia aproximada a un hexágono de punta hacia arriba.
+				d = minf(d, maxf(r.x, r.x * 0.5 + r.y * 0.8660254) - 0.8660254)
+			var v := clampf(d / 3.0, 0, 1)
+			im.set_pixel(x, y, Color(v, v, v))
+	return im
+
+
+# ------------------------------------------------------------------ lo que sigue solo lo usa scripts/hornear.gd
+
+static func _modelo(nombre: String, jugador: Color) -> ArrayMesh:
+	var escena: Node = (load("res://modelos/%s.glb" % nombre) as PackedScene).instantiate()
+	var m := _fundir(escena, jugador)
+	escena.free()
+	return m
 
 
 static func _fundir(raiz: Node, jugador: Color) -> ArrayMesh:
@@ -74,9 +106,7 @@ static func _hacer(vs: PackedVector3Array, ns: PackedVector3Array, cs: PackedCol
 
 
 ## Dado de esquinas biseladas con puntos; la cara 1 mira a +Y, la 6 a -Y.
-static func dado() -> ArrayMesh:
-	if _cache.has("dado"):
-		return _cache["dado"]
+static func _dado() -> ArrayMesh:
 	var vs := PackedVector3Array()
 	var ns := PackedVector3Array()
 	var cs := PackedColorArray()
@@ -122,8 +152,7 @@ static func dado() -> ArrayMesh:
 		for y: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
 				tri.call(Vector3(x * H, y * B, z * B), Vector3(x * B, y * H, z * B), Vector3(x * B, y * B, z * H), marfil)
-	_cache["dado"] = _hacer(vs, ns, cs)
-	return _cache["dado"]
+	return _hacer(vs, ns, cs)
 
 
 const CARAS := {1: Vector3.UP, 6: Vector3.DOWN, 2: Vector3.RIGHT, 5: Vector3.LEFT, 3: Vector3.BACK, 4: Vector3.FORWARD}
@@ -149,9 +178,7 @@ static func giro_dado(cara: int, vuelta := 0.0) -> Quaternion:
 
 
 ## Nube de tormenta: bolas de pocas caras, más oscuras por abajo.
-static func nube() -> ArrayMesh:
-	if _cache.has("nube"):
-		return _cache["nube"]
+static func _nube() -> ArrayMesh:
 	var vs := PackedVector3Array()
 	var ns := PackedVector3Array()
 	var cs := PackedColorArray()
@@ -170,5 +197,4 @@ static func nube() -> ArrayMesh:
 			vs.append(v[i] + b[0])
 			ns.append(n[i])
 			cs.append(Color(0.20, 0.21, 0.32).lerp(Color(0.56, 0.58, 0.70), clampf(((v[i] + b[0]).y + 0.25) * 1.6, 0, 1)))
-	_cache["nube"] = _hacer(vs, ns, cs)
-	return _cache["nube"]
+	return _hacer(vs, ns, cs)

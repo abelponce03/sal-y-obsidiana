@@ -1,0 +1,4 @@
+# Común a todos los modelos. Unidad: el radio de una loseta. Z hacia arriba.
+def roca(r, h, z=0) = cyl(r, h, segs=6, z0=z) | rot(0, 0, 30)
+def base_isla(c1, c2, c3) = roca(0.985, 0.16, 0.0) | mat("suelo", color=(c1, c2, c3), roughness=0.95)
+def copa(r, h, z) = cone(r, r*0.15, h, segs=7, z0=z)

@@ -4,7 +4,7 @@ De 2 a 4 navegantes llegan a una isla volcánica. Gana quien, **en su turno**, a
 
 ## La isla
 
-Hay tres formas de isla: **Corona**, **Media Luna** y **Dos Hermanas**. Cada loseta da un recurso cuando los dos dados suman su número:
+Hay tres formas de isla: **Atolón** (con una laguna en el centro), **Media Luna** y **Dos Hermanas**. Cada loseta da un recurso cuando los dos dados suman su número:
 
 | Loseta | Recurso |
 |---|---|

@@ -2,8 +2,8 @@
 
 ## Preparar el equipo
 
-- Godot 4.8 (editor) y la plantilla `android_release.apk` de la misma versión.
-- JDK 17 y Android SDK con build-tools 34.
+- Godot 4.8 (editor) y la plantilla `android_release.apk` de la misma versión, en `~/.local/share/godot/export_templates/4.8.stable/`.
+- JDK 17 y Android SDK. Godot 4.8 busca `build-tools/36.1.0` y `platforms/android-36`, pero solo usa `apksigner`: con versiones anteriores bastan enlaces con esos nombres en la carpeta del SDK que se le indique en sus ajustes.
 - Python 3 con NumPy, para los sonidos; [Sculta](https://github.com/wrong-nebula/sculta) 0.5.1, para los modelos. Solo hacen falta si se cambia el arte.
 
 ## Forma de trabajo

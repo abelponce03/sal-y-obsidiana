@@ -1,0 +1,9 @@
+# Faro: zócalo de piedra, torre con franjas del color del jugador, galería y linterna.
+zocalo = cyl(0.21, 0.12, segs=10, z0=0) | mat("piedra", color=(0.58, 0.54, 0.54), roughness=1)
+torre = cone(0.155, 0.095, 0.62, segs=12, at=(0, 0, 0.43)) | mat("pared", color=(0.97, 0.94, 0.88), roughness=0.9)
+franja1 = cone(0.156, 0.140, 0.14, segs=12, at=(0, 0, 0.24)) | mat("jugador", color=(1, 0, 1), roughness=0.7)
+franja2 = cone(0.133, 0.117, 0.14, segs=12, at=(0, 0, 0.51)) | mat("jugador", color=(1, 0, 1), roughness=0.7)
+galeria = cyl(0.145, 0.03, segs=12, z0=0.74) | mat("madera", color=(0.35, 0.26, 0.22), roughness=1)
+linterna = cyl(0.075, 0.11, segs=8, z0=0.77) | mat("luz", color=(1.0, 0.86, 0.45), roughness=0.3, emissive=(1.0, 0.75, 0.3))
+cupula = cone(0.115, 0.012, 0.11, segs=10, at=(0, 0, 0.935)) | mat("jugador", color=(1, 0, 1), roughness=0.7)
+puerta = box(0.03, 0.08, 0.12, at=(0.195, 0, 0.10)) | mat("madera", color=(0.35, 0.26, 0.22), roughness=1)

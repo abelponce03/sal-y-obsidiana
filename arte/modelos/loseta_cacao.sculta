@@ -1,0 +1,9 @@
+suelo = base_isla(0.62, 0.42, 0.26)
+pie = roca(0.97, 0.16, -0.16) | mat("tierra", color=(0.42, 0.27, 0.18), roughness=1)
+hierba = cyl(0.78, 0.02, segs=9, z0=0.152) | mat("hierba", color=(0.52, 0.52, 0.24), roughness=1)
+_a = [(0.56, 0.18, 0.20), (0.50, -0.34, 0.17), (0.06, -0.60, 0.20), (-0.44, -0.42, 0.18), (-0.60, 0.08, 0.20), (-0.34, 0.50, 0.18), (0.20, 0.58, 0.19)]
+troncos = [cone(0.04, 0.025, 0.26, segs=6, at=(x, y, 0.28)) for (x, y, r) in _a] | mat("tronco", color=(0.40, 0.25, 0.16), roughness=1)
+copas = [icosphere(r, subdiv=1, at=(x, y, 0.46)) for (x, y, r) in _a] | mat("copa", color=(0.16, 0.42, 0.24), roughness=1)
+copas2 = [icosphere(r*0.7, subdiv=1, at=(x + 0.05, y + 0.04, 0.58)) for (x, y, r) in _a] | mat("copa2", color=(0.25, 0.54, 0.27), roughness=1)
+vainas = [icosphere(0.042, subdiv=1, at=(x + r*0.85, y - r*0.45, 0.40)) | scale(1, 1, 1) for (x, y, r) in _a] | mat("vaina", color=(0.90, 0.40, 0.16), roughness=0.6)
+vainas2 = [icosphere(0.040, subdiv=1, at=(x - r*0.6, y - r*0.75, 0.37)) for (x, y, r) in _a] | mat("vaina2", color=(0.95, 0.66, 0.20), roughness=0.6)

@@ -137,7 +137,7 @@ func montar(vista: Dictionary) -> void:
 
 func _ajustar_distancia(tam: Vector2) -> void:
 	var asp := get_viewport().get_visible_rect().size.aspect()
-	_dist = maxf((tam.y + 3.6) * 1.12, (tam.x + 5.2) / asp * 1.42)
+	_dist = maxf((tam.y + 3.6) * 1.12, (tam.x + 6.2) / asp * 1.46)
 	_dist_max = _dist * 1.35
 
 
@@ -376,9 +376,24 @@ func marcar(clase: String, lista: Array, color: Color) -> void:
 		n.mesh = toro
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = color.lerp(Color.WHITE, 0.45)
+		m.albedo_color = Color.WHITE
 		n.material_override = m
 		n.position = pos
+		# Centro del color del jugador dentro de un aro blanco: destaca sobre cualquier terreno.
+		var centro := MeshInstance3D.new()
+		var disco := CylinderMesh.new()
+		disco.top_radius = r * 0.72
+		disco.bottom_radius = r * 0.72
+		disco.height = 0.03
+		disco.radial_segments = 20
+		disco.rings = 1
+		centro.mesh = disco
+		var mc := StandardMaterial3D.new()
+		mc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mc.albedo_color = Color(color, 0.35 if clase == "loseta" else 0.9)
+		mc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		centro.material_override = mc
+		n.add_child(centro)
 		add_child(n)
 		_marcas.append({"clase": clase, "i": i, "nodo": n, "pos": pos})
 

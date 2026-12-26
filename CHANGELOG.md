@@ -4,6 +4,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ## [Sin publicar]
 
+### Cambiado
+
+- La descarga ocupa la mitad: 27 MB en vez de 50. Hace falta un móvil de 64 bits.
+
 ## [0.1.0] - 2026-12-26
 
 Primera versión jugable.

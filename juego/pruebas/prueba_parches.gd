@@ -58,11 +58,19 @@ func prueba_de_movil_a_movil() -> void:
 	act.pedir_a("127.0.0.1")
 	var datos: PackedByteArray = Act.empaquetar(_firmar(_cab(pck)), pck)
 	var s: StreamPeerTCP = null
+	# La primera conexión se corta a mitad: debe volver a intentarlo por su cuenta.
+	var cortada := false
+	act._limite = Time.get_ticks_msec() + 300
 	var fin := Time.get_ticks_msec() + 5000
 	while res.is_empty() and Time.get_ticks_msec() < fin:
 		if s == null and srv.is_connection_available():
 			s = srv.take_connection()
-			s.put_partial_data(datos)
+			if not cortada:
+				cortada = true
+				s.disconnect_from_host()
+				s = null
+			else:
+				s.put_partial_data(datos)
 		await process_frame
 	igual(res.size(), 1, "termina")
 	cierto(res.size() == 1 and "auténtica" in res[0], "por no ser auténtico: %s" % [res])

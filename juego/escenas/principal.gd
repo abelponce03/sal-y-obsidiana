@@ -329,6 +329,7 @@ func _mirar_version() -> void:
 
 
 func _actualizar(empezar: Callable) -> void:
+	Sesion.buscar(false)  # que la búsqueda no compita con la descarga
 	var v := Ventana.new("Actualizando", 520)
 	var t := _parrafo("Recibiendo…")
 	v.cuerpo.add_child(t)
@@ -340,7 +341,13 @@ func _actualizar(empezar: Callable) -> void:
 	Actualizador.terminado.connect(func(e: String) -> void:
 		Actualizador.avance.disconnect(va)
 		t.text = e if e != "" else "Listo. Cierra el juego y vuelve a abrirlo para estrenarla."
-		v.botones([Estilo.boton("Volver" if e != "" else "Cerrar el juego", v.cerrar if e != "" else get_tree().quit, Estilo.CORAL)]), CONNECT_ONE_SHOT)
+		if e == "":
+			v.botones([Estilo.boton("Cerrar el juego", get_tree().quit, Estilo.CORAL)])
+		else:
+			v.botones([Estilo.boton("Volver", func() -> void:
+				v.cerrar()
+				if _pantalla == "unirse":
+					_unirse(), Estilo.CORAL)]), CONNECT_ONE_SHOT)
 	empezar.call()
 
 

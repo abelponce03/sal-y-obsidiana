@@ -15,6 +15,11 @@ var _clientes: Array = []                # [{s, datos, pos}]
 var _baja: StreamPeerTCP
 var _recibido := PackedByteArray()
 var _limite := 0
+var _ip := ""
+var _intentos := 0
+
+const INTENTOS := 6
+const PACIENCIA := 7000   # milisegundos sin recibir nada antes de volver a probar
 var _texto_meta := ""
 var _http: HTTPRequest
 
@@ -67,11 +72,17 @@ func _atender() -> void:
 # ------------------------------------------------------------------ recibir
 
 func pedir_a(ip: String) -> void:
+	_ip = ip
+	_intentos = 0
+	_conectar()
+
+
+func _conectar() -> void:
+	_intentos += 1
 	_recibido = PackedByteArray()
-	_limite = Time.get_ticks_msec() + 15000
+	_limite = Time.get_ticks_msec() + PACIENCIA
 	_baja = StreamPeerTCP.new()
-	if _baja.connect_to_host(ip, PUERTO) != OK:
-		_acabar("No se pudo conectar con ese móvil")
+	_baja.connect_to_host(_ip, PUERTO)
 
 
 func _process(_dt: float) -> void:
@@ -87,7 +98,7 @@ func _recibir() -> void:
 		var n := _baja.get_available_bytes()
 		if n > 0:
 			_recibido.append_array(_baja.get_data(n)[1])
-			_limite = Time.get_ticks_msec() + 15000
+			_limite = Time.get_ticks_msec() + PACIENCIA
 	if _recibido.size() >= 4:
 		var lm := _recibido.decode_u32(0)
 		if lm > 8192:
@@ -104,8 +115,13 @@ func _recibir() -> void:
 			if llevo >= int(m.tam):
 				_acabar(instalar(texto, _recibido.slice(4 + lm)))
 				return
-	if Time.get_ticks_msec() > _limite or _baja.get_status() in [StreamPeerTCP.STATUS_ERROR, StreamPeerTCP.STATUS_NONE]:
-		_acabar("Se cortó la descarga. Vuelve a intentarlo.")
+	# Una wifi con pérdidas corta a menudo: se insiste solo. Un error inmediato también espera, para no machacar.
+	if Time.get_ticks_msec() > _limite:
+		_baja.disconnect_from_host()
+		if _intentos < INTENTOS:
+			_conectar()
+		else:
+			_acabar("La wifi va muy mal. Acercad los móviles y volved a intentarlo.")
 
 
 func _acabar(error: String) -> void:

@@ -532,14 +532,18 @@ class Buscador:
 		sonda.set_broadcast_enabled(true)
 		var pregunta := (FIRMA + "?").to_utf8_buffer()
 		var conocidos := {"127.0.0.1": true}
+		var proximo_barrido := 0
 		while seguir:
 			var lista: Array = conocidos.keys()
 			var ips: Array = direcciones.call()
 			for ip: String in ips:
 				lista.append(ip.left(ip.rfind(".") + 1) + "255")
-			for ip: String in ips:
-				for n in range(1, 255):
-					lista.append(ip.left(ip.rfind(".") + 1) + str(n))
+			# El barrido completo carga la wifi: uno al empezar y luego solo cada 12 segundos.
+			if Time.get_ticks_msec() >= proximo_barrido:
+				proximo_barrido = Time.get_ticks_msec() + 12000
+				for ip: String in ips:
+					for n in range(1, 255):
+						lista.append(ip.left(ip.rfind(".") + 1) + str(n))
 			for i in lista.size():
 				if not seguir:
 					break

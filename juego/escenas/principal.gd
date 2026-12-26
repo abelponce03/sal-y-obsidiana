@@ -9,6 +9,7 @@ const Isla := preload("res://escenas/isla.gd")
 const Partida := preload("res://nucleo/partida.gd")
 const Tablero := preload("res://nucleo/tablero.gd")
 const Cerebro := preload("res://ia/cerebro.gd")
+const Version := preload("res://version.gd")
 
 var _fondo: Isla
 var _capa := CanvasLayer.new()
@@ -53,6 +54,7 @@ func _notification(que: int) -> void:
 func _poner_fondo_luego() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	Arranque.confirmar()
 	if _mesa == null:
 		_poner_fondo()
 
@@ -233,8 +235,17 @@ func _pintar_red() -> void:
 		h.queue_free()
 	for ip: String in Sesion.anfitriones:
 		var a: Dictionary = Sesion.anfitriones[ip]
-		_lista_red.add_child(Estilo.boton("%s · %s" % [a.nombre, "en partida, volver a entrar" if a.jugando else "%d de 4" % a.jugadores],
-			func() -> void: _lista_red.get_meta("entrar").call(ip), Estilo.CORAL))
+		if a.p == Sesion.PROTOCOLO:
+			_lista_red.add_child(Estilo.boton("%s · %s" % [a.nombre, "en partida, volver a entrar" if a.jugando else "%d de 4" % a.jugadores],
+				func() -> void: _lista_red.get_meta("entrar").call(ip), Estilo.CORAL))
+		if a.ver > Version.NUMERO:
+			if a.base == Arranque.BASE and a.parche > 0:
+				_lista_red.add_child(Estilo.boton("Actualizar desde %s · %s, sin datos" % [a.nombre, tam(a.parche)],
+					func() -> void: _actualizar(func() -> void: Actualizador.pedir_a(ip)), Estilo.ORO))
+			else:
+				_lista_red.add_child(_parrafo("%s tiene una versión nueva que hay que instalar entera. Pídele el APK por Bluetooth o Quick Share." % a.nombre))
+		elif a.ver < Version.NUMERO and a.p != Sesion.PROTOCOLO:
+			_lista_red.add_child(_parrafo("%s tiene una versión anterior. Crea tú la partida: al unirse podrá actualizarse desde aquí." % a.nombre))
 	if Sesion.anfitriones.is_empty():
 		_lista_red.add_child(Estilo.texto("Buscando…", 24, Estilo.TENUE))
 
@@ -269,9 +280,75 @@ func _ajustes() -> void:
 		pinta.call())
 	pinta.call()
 	v.cuerpo.add_child(img)
-	v.cuerpo.add_child(Estilo.texto("Versión %s" % ProjectSettings.get_setting("application/config/version"), 18, Estilo.TENUE))
+	v.cuerpo.add_child(Estilo.boton("Buscar versión nueva", func() -> void:
+		v.cerrar()
+		_mirar_version(), Estilo.MAR2))
+	v.cuerpo.add_child(Estilo.texto("Versión %s" % Version.NOMBRE, 18, Estilo.TENUE))
 	v.botones([Estilo.boton("Listo", v.cerrar, Estilo.CORAL)])
 	_raiz.add_child(v)
+
+
+static func tam(bytes: int) -> String:
+	return "%d KB" % ceili(bytes / 1024.0) if bytes < 1048576 else ("%.1f MB" % (bytes / 1048576.0)).replace(".", ",")
+
+
+func _parrafo(t: String) -> Label:
+	var l := Estilo.texto(t, 20, Estilo.TENUE, 500)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 480
+	return l
+
+
+## Mirar gasta unos pocos KB y solo pasa al tocar el botón. Antes de bajar nada se dice cuánto ocupa.
+func _mirar_version() -> void:
+	var v := Ventana.new("Versión nueva", 560)
+	var t := _parrafo("Buscando…")
+	v.cuerpo.add_child(t)
+	var cerrar := Estilo.boton("Cerrar", v.cerrar, Estilo.MAR2)
+	v.botones([cerrar])
+	_raiz.add_child(v)
+	var error := func(e: String) -> void:
+		if is_instance_valid(v):
+			t.text = e
+	Actualizador.terminado.connect(error, CONNECT_ONE_SHOT)
+	Actualizador.hay_version.connect(func(m: Dictionary) -> void:
+		if Actualizador.terminado.is_connected(error):
+			Actualizador.terminado.disconnect(error)
+		if not is_instance_valid(v):
+			return
+		if m.is_empty():
+			t.text = "Ya tienes la última versión."
+		elif int(m.base) != Arranque.BASE:
+			t.text = "La %s hay que instalarla entera. Mejor pásala por cable o desde otro móvil para no gastar datos." % m.nombre
+		else:
+			t.text = "La %s ocupa %s. Si alguien de casa ya la tiene, entra en su partida y te la pasa sin gastar datos." % [m.nombre, tam(int(m.tam))]
+			cerrar.get_parent().add_child(Estilo.boton("Bajar %s" % tam(int(m.tam)), func() -> void:
+				v.cerrar()
+				_actualizar(Actualizador.bajar_de_internet), Estilo.CORAL)), CONNECT_ONE_SHOT)
+	Actualizador.mirar_en_internet()
+
+
+func _actualizar(empezar: Callable) -> void:
+	Sesion.buscar(false)  # que la búsqueda no compita con la descarga
+	var v := Ventana.new("Actualizando", 520)
+	var t := _parrafo("Recibiendo…")
+	v.cuerpo.add_child(t)
+	_raiz.add_child(v)
+	var va := func(x: float) -> void:
+		if is_instance_valid(v):
+			t.text = "Recibiendo… %d %%" % int(x * 100)
+	Actualizador.avance.connect(va)
+	Actualizador.terminado.connect(func(e: String) -> void:
+		Actualizador.avance.disconnect(va)
+		t.text = e if e != "" else "Listo. Cierra el juego y vuelve a abrirlo para estrenarla."
+		if e == "":
+			v.botones([Estilo.boton("Cerrar el juego", get_tree().quit, Estilo.CORAL)])
+		else:
+			v.botones([Estilo.boton("Volver", func() -> void:
+				v.cerrar()
+				if _pantalla == "unirse":
+					_unirse(), Estilo.CORAL)]), CONNECT_ONE_SHOT)
+	empezar.call()
 
 
 func _avisar(t: String) -> void:

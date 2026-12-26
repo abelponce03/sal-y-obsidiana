@@ -4,7 +4,7 @@ config_version=5
 
 config/name="Sal y Obsidiana"
 config/description="Juego de mesa original para jugar en familia por wifi local."
-config/version="0.1.0"
+config/version="0.1.1"
 run/main_scene="res://escenas/principal.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icono.png"
@@ -15,8 +15,10 @@ boot_splash/fullsize=false
 
 [autoload]
 
+Arranque="*res://arranque.gd"
 Ajustes="*res://interfaz/ajustes.gd"
 Sonido="*res://interfaz/sonido.gd"
+Actualizador="*res://red/actualizador.gd"
 Sesion="*res://red/sesion.gd"
 
 [display]

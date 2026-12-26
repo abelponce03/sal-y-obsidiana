@@ -4,6 +4,7 @@ extends Node
 
 const Partida := preload("res://nucleo/partida.gd")
 const Cerebro := preload("res://ia/cerebro.gd")
+const Version := preload("res://version.gd")
 
 signal sala_cambiada
 signal partida_empezada
@@ -14,7 +15,7 @@ signal anfitriones_cambiados
 signal conexion_cambiada(conectado: bool)
 
 const PUERTO := 24690          # partida (ENet) y, en UDP aparte, PUERTO + 1 para encontrarse
-const PROTOCOLO := 1
+const PROTOCOLO := 2
 const FIRMA := "salyobsidiana"
 const RUTA_GUARDADA := "user://partida.sav"
 const NOMBRES_IA := ["Yara", "Tomé", "Inti", "Nayeli", "Bruno", "Caoba"]
@@ -76,6 +77,7 @@ func crear_sala(en_red := true) -> String:
 		_oido = PacketPeerUDP.new()
 		if _oido.bind(PUERTO + 1) != OK:
 			_oido = null
+		Actualizador.servir(true)
 	anfitrion = true
 	yo = 0
 	asientos = [{"nombre": Ajustes.nombre, "ia": -1, "id": Ajustes.id, "par": 1, "ausente": false}]
@@ -177,6 +179,7 @@ func cerrar(motivo := "") -> void:
 	if _oido:
 		_oido.close()
 		_oido = null
+		Actualizador.servir(false)
 	asientos = []
 	yo = -1
 	anfitrion = false
@@ -458,7 +461,8 @@ func _atender_busquedas() -> void:
 		if datos.size() < 64 and datos.get_string_from_utf8() == FIRMA + "?":
 			_oido.set_dest_address(_oido.get_packet_ip(), _oido.get_packet_port())
 			_oido.put_packet(JSON.stringify({"f": FIRMA, "nombre": asientos[0].nombre if asientos else "", "n": asientos.size(),
-				"jugando": en_partida}).to_utf8_buffer())
+				"jugando": en_partida, "p": PROTOCOLO, "ver": Version.NUMERO, "base": Arranque.BASE,
+				"parche": Actualizador.tam_parche()}).to_utf8_buffer())
 
 
 func buscar(activo: bool) -> void:
@@ -483,7 +487,8 @@ func _recoger_hallados() -> void:
 		if typeof(d) != TYPE_DICTIONARY or d.get("f") != FIRMA:
 			continue
 		var antes: Dictionary = anfitriones.get(h[0], {})
-		var ahora := {"nombre": str(d.get("nombre", "")).left(12), "jugadores": int(d.get("n", 0)), "jugando": bool(d.get("jugando", false))}
+		var ahora := {"nombre": str(d.get("nombre", "")).left(12), "jugadores": int(d.get("n", 0)), "jugando": bool(d.get("jugando", false)),
+			"p": int(d.get("p", 1)), "ver": int(d.get("ver", 1)), "base": int(d.get("base", 1)), "parche": int(d.get("parche", 0))}
 		anfitriones[h[0]] = ahora.merged({"visto": Time.get_ticks_msec()})
 		if antes.is_empty() or antes.nombre != ahora.nombre or antes.jugadores != ahora.jugadores or antes.jugando != ahora.jugando:
 			anfitriones_cambiados.emit()
@@ -527,14 +532,18 @@ class Buscador:
 		sonda.set_broadcast_enabled(true)
 		var pregunta := (FIRMA + "?").to_utf8_buffer()
 		var conocidos := {"127.0.0.1": true}
+		var proximo_barrido := 0
 		while seguir:
 			var lista: Array = conocidos.keys()
 			var ips: Array = direcciones.call()
 			for ip: String in ips:
 				lista.append(ip.left(ip.rfind(".") + 1) + "255")
-			for ip: String in ips:
-				for n in range(1, 255):
-					lista.append(ip.left(ip.rfind(".") + 1) + str(n))
+			# El barrido completo carga la wifi: uno al empezar y luego solo cada 12 segundos.
+			if Time.get_ticks_msec() >= proximo_barrido:
+				proximo_barrido = Time.get_ticks_msec() + 12000
+				for ip: String in ips:
+					for n in range(1, 255):
+						lista.append(ip.left(ip.rfind(".") + 1) + str(n))
 			for i in lista.size():
 				if not seguir:
 					break

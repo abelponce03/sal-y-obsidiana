@@ -4,7 +4,17 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ## [Sin publicar]
 
+## [0.1.1] - 2026-12-27
+
+### Añadido
+
+- Actualizaciones pequeñas: a partir de ahora se baja solo lo que cambia, no el juego entero.
+- Pasar la versión nueva de un móvil a otro por la wifi, sin gastar datos.
+- Ajustes → Buscar versión nueva. Nunca mira por su cuenta y dice cuánto ocupa antes de bajar.
+
 ### Cambiado
+
+- Buscar partidas carga menos la wifi.
 
 - La descarga ocupa la mitad: 27 MB en vez de 50. Hace falta un móvil de 64 bits.
 

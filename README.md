@@ -15,7 +15,9 @@ Es un juego original, con mundo, reglas escritas, arte y sonido propios. No est�
 
 ## Instalar
 
-Descarga el APK de la [última versión](../../releases/latest) y ábrelo en el móvil. Android pedirá permiso para instalar aplicaciones de ese origen.
+Descarga el APK de [Releases](../../releases) (el de la versión más reciente que lo traiga) y ábrelo en el móvil. Android pedirá permiso para instalar aplicaciones de ese origen. Hace falta un móvil de 64 bits con Android 7 o posterior.
+
+Después no hay que volver a bajarlo: las versiones siguientes son parches pequeños que además pasan [de un móvil a otro por la wifi](docs/publicar.md#cómo-llega-a-los-móviles), sin gastar datos.
 
 ## Estado
 

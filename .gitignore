@@ -1,0 +1,14 @@
+# Godot
+.godot/
+*.import.bak
+android/
+# Salidas
+/publicacion/
+/evidencia/
+/verificacion/
+# Firma: nunca en el repositorio
+*.keystore
+*.jks
+firma.properties
+export_credentials.cfg
+__pycache__/

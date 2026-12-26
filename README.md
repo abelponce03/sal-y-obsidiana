@@ -6,6 +6,8 @@ De 2 a 4 navegantes colonizan una isla volcánica: producen con los dados, comer
 
 Es un juego original, con mundo, reglas escritas, arte y sonido propios. No está afiliado a ningún otro juego del género.
 
+![Una partida en la isla Atolón](docs/img/partida.png)
+
 - [Reglas](docs/reglas.md)
 - [Diseño](docs/diseno.md) y [decisiones](docs/adr)
 - [Cómo contribuir](CONTRIBUTING.md)
@@ -17,4 +19,8 @@ Descarga el APK de la [última versión](../../releases/latest) y ábrelo en el 
 
 ## Estado
 
-En desarrollo, camino del MVP.
+Primera versión jugable. Lo siguiente: pulir con partidas en familia y, después, expansiones y mesas de 5 y 6.
+
+## Créditos
+
+Hecho con [Godot](https://godotengine.org) (MIT). Tipografía [Grandstander](https://github.com/google/fonts/tree/main/ofl/grandstander) (OFL). Modelos generados con [Sculta](https://github.com/wrong-nebula/sculta).

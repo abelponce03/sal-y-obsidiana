@@ -330,7 +330,7 @@ func _hacer_rivales() -> void:
 		var j := (yo + i) % p.jugadores.size()
 		var pan := PanelContainer.new()
 		pan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pan.custom_minimum_size.x = 212
+		pan.custom_minimum_size.x = 236
 		_rivales.add_child(pan)
 		_paneles[j] = pan
 
@@ -349,6 +349,7 @@ func _pintar_jugador(j: int) -> void:
 	ficha.add_theme_stylebox_override("panel", Estilo.caja(Estilo.JUGADOR[j], 11, 0, Estilo.PAPEL, 2))
 	var nombre := Estilo.texto(_nombre(j), 21, Estilo.PAPEL, 700)
 	nombre.clip_text = true
+	nombre.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pts := p.puntos(j) if j == yo or p.fase == Partida.FIN else p.puntos_publicos(j)
 	var arriba := Estilo.fila([ficha, nombre, Estilo.imagen("punto", 24), Estilo.texto(str(pts), 25, Estilo.ORO, 800)], 6)

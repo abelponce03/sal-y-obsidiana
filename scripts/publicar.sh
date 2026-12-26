@@ -17,6 +17,10 @@ notas="$(awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {si=1; next} /^## \[/ {si=0} si' 
 [ "$(cat verificacion/verde 2>/dev/null)" = "$(git rev-parse HEAD)" ] || scripts/verificar.sh || no "la verificación no está en verde"
 scripts/compilar.sh
 apk="publicacion/SalYObsidiana-$v.apk"
+# Se publica con datos móviles: cada megabyte cuenta, al subir y en cada móvil que lo baje.
+tope="${TOPE_MB:-30}"; mb=$(( ($(stat -c %s "$apk") + 1048575) / 1048576 ))
+[ "$mb" -le "$tope" ] || no "el APK ocupa $mb MB y el tope son $tope (TOPE_MB=$mb para aceptarlo)"
+echo "Se subirán $mb MB"
 (cd publicacion && sha256sum "SalYObsidiana-$v.apk" > "SalYObsidiana-$v.apk.sha256")
 git tag -a "v$v" -m "Sal y Obsidiana $v"
 git push -q origin "refs/tags/v$v"

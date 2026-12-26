@@ -15,6 +15,7 @@ limpio "$sal/importar.log" || { echo "❌ importar"; grep -E 'ERROR|Error' "$sal
 declare -A pid
 paso() { local n="$1"; shift; ( "$@" > "$sal/$n.log" 2>&1 && limpio "$sal/$n.log" ) & pid[$n]=$!; }
 paso reglas g -s pruebas/prueba_reglas.gd
+paso parches g -s pruebas/prueba_parches.gd
 paso red g -s pruebas/prueba_red.gd
 paso interfaz g -s pruebas/prueba_interfaz.gd
 for i in 0 1 2 3; do paso "simular_$i" g -s pruebas/simular.gd -- partidas=30 base=$((i * 1000)); done
